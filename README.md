@@ -1,6 +1,6 @@
 # Zpěvník
 
-Osobní zpěvník na web a do mobilu: akordy a taby, transpozice, hledání, funguje i offline.
+Osobní zpěvník na web a do mobilu: akordy a taby, transpozice, kapodastr, hledání, funguje i offline.
 
 ## Jak přidat píseň
 Dej do složky `pisne/` soubor `Interpret - Název.txt` (UTF-8) a pushni, asi za minutu je na webu i v mobilu. Stačí i samotný obrázek `Interpret - Název.png`.
@@ -15,6 +15,10 @@ pisne/Taby/
 
 ## Formát písně
 Obyčejný text, jak se kopíruje z webu: akordy na řádku nad textem, `[Verse]` je nadpis, tabulatura zůstává tabulaturou. Umí i akordy v textu (`[Am]Ahoj`) a obrázek `![](soubor.png)`. Pozná české (H, Ami) i anglické (B, Am) značení.
+
+## Transpozice a kapodastr
+- **Tónina** posune celou píseň o půltóny.
+- **Capo** přepočítá hmaty tak, aby s kapodastrem na daném pražci píseň zněla stejně. Když má píseň v textu „Capo 3“, appka začíná na 3.
 
 ## Technicky
 - Čisté HTML, CSS a JavaScript bez knihoven. `node build.mjs` složí `web/` a `pisne/` do `dist/`.

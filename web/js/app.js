@@ -117,11 +117,24 @@ function columns(box) {
   return Math.max(20, Math.floor(box.clientWidth / w));
 }
 
+/** Kapodastr předepsaný v textu písně („Capo 3“, „Capo IV“), jinak 0. */
+function writtenCapo(text) {
+  const m = /^\W*capo\W*(\d{1,2}|[IVX]+)\b/im.exec(text);
+  if (!m) return 0;
+  const n = Number(m[1]) || ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'].indexOf(m[1].toUpperCase());
+  return n > 0 && n < 12 ? n : 0;
+}
+
 function songView(path) {
   const song = songs.find((s) => s.path === path);
   if (!song) return missing();
   const allSteps = store.get('steps', {});
   let steps = allSteps[path] ?? 0;
+  // Hmaty = zápis + transpozice − posun kapodastru, takže s kapodastrem zní píseň stejně.
+  const baseCapo = writtenCapo(song.text);
+  const allCapos = store.get('capo', {});
+  let capo = allCapos[path] ?? baseCapo;
+  const capoShown = el('button', { type: 'button', className: 'steps', title: 'Zpět na původní kapodastr', onclick: () => setCapo(baseCapo) });
   let size = store.get('size', 16);
   const body = el('article', { className: 'song' });
   const shown = el('button', { type: 'button', className: 'steps', title: 'Zpět na původní tóninu', onclick: () => shift(0) });
@@ -130,14 +143,25 @@ function songView(path) {
     body.style.fontSize = size + 'px';
     shown.textContent = steps > 0 ? `+${steps}` : steps < 0 ? `−${-steps}` : '0';
     shown.setAttribute('aria-label', `Transpozice ${shown.textContent}, klepnutím zpět na původní`);
-    body.replaceChildren(...render(song.text, { steps, notation: store.get('notation', 'puvodni'), cols: columns(body), image: imageUrl(song) }));
-    if (steps && body.querySelector('.tab, .img')) body.prepend(el('p', { className: 'info' }, 'Transponují se jen akordy, tabulatury a obrázky zůstávají v původní tónině.'));
+    capoShown.textContent = capo;
+    capoShown.setAttribute('aria-label', `Kapodastr ${capo}, klepnutím zpět na původní`);
+    const shapes = steps + baseCapo - capo;
+    body.replaceChildren(...render(song.text, { steps: shapes, notation: store.get('notation', 'puvodni'), cols: columns(body), image: imageUrl(song) }));
+    if (capo !== baseCapo) body.prepend(el('p', { className: 'info' }, capo ? `Kapodastr dej na ${capo}. pražec.` : 'Hraj bez kapodastru.'));
+    if (shapes && body.querySelector('.tab, .img')) body.prepend(el('p', { className: 'info' }, 'Transponují se jen akordy, tabulatury a obrázky zůstávají v původní tónině.'));
   };
   const shift = (n) => {
     steps = n % 12;
     if (steps) allSteps[path] = steps;
     else delete allSteps[path];
     store.set('steps', allSteps);
+    draw();
+  };
+  const setCapo = (n) => {
+    capo = Math.min(11, Math.max(0, n));
+    if (capo !== baseCapo) allCapos[path] = capo;
+    else delete allCapos[path];
+    store.set('capo', allCapos);
     draw();
   };
   const zoom = (d) => {
@@ -181,7 +205,9 @@ function songView(path) {
   app.replaceChildren(
     el('div', { className: 'bar' },
       el('a', { href: '#/', title: 'Zpět na obsah' }, '←', el('span', { className: 'wide' }, ' Obsah')),
-      hasChords(song.text) && el('span', { className: 'group', role: 'group', 'aria-label': 'Transpozice' }, el('span', { className: 'wide label' }, 'Transpozice'), btn('−', 'O půltón níž', () => shift(steps - 1)), shown, btn('+', 'O půltón výš', () => shift(steps + 1))),
+      hasChords(song.text) && el('div', { className: 'keys' },
+        el('span', { className: 'group', role: 'group', 'aria-label': 'Transpozice' }, el('span', { className: 'label' }, 'Tónina'), btn('−', 'O půltón níž', () => shift(steps - 1)), shown, btn('+', 'O půltón výš', () => shift(steps + 1))),
+        el('span', { className: 'group', role: 'group', 'aria-label': 'Kapodastr' }, el('span', { className: 'label' }, 'Capo'), btn('−', 'Kapodastr o pražec níž', () => setCapo(capo - 1)), capoShown, btn('+', 'Kapodastr o pražec výš', () => setCapo(capo + 1)))),
       el('span', { className: 'group' }, btn('A−', 'Menší písmo', () => zoom(-1)), btn('A+', 'Větší písmo', () => zoom(1))),
       el('span', { className: 'group' }, play), speedBox),
     el('header', { className: 'title' }, el('h1', {}, song.title), song.artist && el('p', {}, song.artist)),

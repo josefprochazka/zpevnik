@@ -57,9 +57,14 @@ footer p { width: 100%; margin: 0; color: var(--faint); }
 .bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: .25rem; margin: 0 -.5rem; padding: env(safe-area-inset-top) .25rem 0; background: var(--paper); border-bottom: 3px solid var(--ink); }
 .bar a, .bar button { display: inline-flex; align-items: center; justify-content: center; min-width: 2.6rem; min-height: 2.75rem; padding: 0 .3rem; font-weight: 700; text-decoration: none; white-space: pre; }
 .bar .group { display: inline-flex; align-items: center; }
-.label { margin-right: .5rem; }
+.label { margin-right: .25rem; }
+.keys { display: flex; gap: 1.5rem; }
 .bar .steps { color: var(--red); min-width: 2.6rem; }
-@media (max-width: 34rem) { .wide { display: none; } }
+@media (max-width: 44rem) {
+  .wide { display: none; }
+  .keys { order: 1; flex-basis: 100%; justify-content: space-between; gap: .25rem; border-top: 1px solid var(--rule); }
+  .keys button { min-width: 2.25rem; }
+}
 
 .title { margin: 1.25rem 0 1rem; }
 .title p { margin: .35rem 0 0; color: var(--faint); }
