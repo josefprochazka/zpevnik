@@ -1,5 +1,8 @@
 import { el, hasChords, render } from './sazba.js';
 import { store, encodePath } from './ulozeni.js';
+import { getTuning, setTuning, status, sync } from './sync.js';
+
+const TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new?name=Zpevnik&expires_in=365&contents=write';
 
 const app = document.getElementById('app');
 let songs = [];
@@ -128,12 +131,10 @@ function writtenCapo(text) {
 function songView(path) {
   const song = songs.find((s) => s.path === path);
   if (!song) return missing();
-  const allSteps = store.get('steps', {});
-  let steps = allSteps[path] ?? 0;
+  let { steps, capo } = getTuning(path);
   // Hmaty = zápis + transpozice − posun kapodastru, takže s kapodastrem zní píseň stejně.
   const baseCapo = writtenCapo(song.text);
-  const allCapos = store.get('capo', {});
-  let capo = allCapos[path] ?? baseCapo;
+  capo ??= baseCapo;
   const capoShown = el('button', { type: 'button', className: 'steps', title: 'Zpět na původní kapodastr', onclick: () => setCapo(baseCapo) });
   let size = store.get('size', 16);
   const body = el('article', { className: 'song' });
@@ -150,19 +151,25 @@ function songView(path) {
     if (capo !== baseCapo) body.prepend(el('p', { className: 'info' }, capo ? `Kapodastr dej na ${capo}. pražec.` : 'Hraj bez kapodastru.'));
     if (shapes && body.querySelector('.tab, .img')) body.prepend(el('p', { className: 'info' }, 'Transponují se jen akordy, tabulatury a obrázky zůstávají v původní tónině.'));
   };
+  const keep = () => {
+    setTuning(path, steps, capo === baseCapo ? null : capo);
+    draw();
+  };
+  const onSync = () => {
+    const t = getTuning(path);
+    if (t.steps === steps && (t.capo ?? baseCapo) === capo) return;
+    steps = t.steps;
+    capo = t.capo ?? baseCapo;
+    draw();
+  };
+  addEventListener('zpevnik-sync', onSync);
   const shift = (n) => {
     steps = n % 12;
-    if (steps) allSteps[path] = steps;
-    else delete allSteps[path];
-    store.set('steps', allSteps);
-    draw();
+    keep();
   };
   const setCapo = (n) => {
     capo = Math.min(11, Math.max(0, n));
-    if (capo !== baseCapo) allCapos[path] = capo;
-    else delete allCapos[path];
-    store.set('capo', allCapos);
-    draw();
+    keep();
   };
   const zoom = (d) => {
     size = Math.min(32, Math.max(10, size + d));
@@ -242,6 +249,7 @@ function songView(path) {
   leave = () => {
     stop();
     removeEventListener('resize', onResize);
+    removeEventListener('zpevnik-sync', onSync);
     document.removeEventListener('visibilitychange', wake);
     lock?.release().catch(() => {});
   };
@@ -253,6 +261,21 @@ function missing() {
 
 /* ---------- Nastavení ---------- */
 function settings() {
+  const token = el('input', { type: 'password', name: 'klic', autocomplete: 'current-password', placeholder: store.get('token') ? 'Klíč je uložený' : 'github_pat_…' });
+  const state = el('p', { role: 'status' });
+  const show = () => (state.textContent = store.get('token') ? status.text || 'Synchronizuji…' : 'Vypnutá. Tóniny a capa jsou uložené jen v tomto zařízení.');
+  const connect = async (e) => {
+    e.preventDefault();
+    const value = token.value.trim();
+    if (!value) return (state.textContent = 'Vlož klíč do políčka.');
+    store.set('token', value);
+    state.textContent = 'Ověřuji klíč…';
+    await sync(); // případnou rozběhnutou synchronizaci nech doběhnout
+    await sync(true);
+    if (state.isConnected) route();
+  };
+  show();
+  addEventListener('zpevnik-sync', show);
   const choice = (label, key, def, options, after = () => {}) => {
     const s = el('select', { onchange: () => { store.set(key, s.value); after(); } }, ...options.map(([v, t]) => el('option', { value: v }, t)));
     s.value = store.get(key, def);
@@ -263,11 +286,21 @@ function settings() {
     el('header', { className: 'title' }, el('h1', {}, 'Nastavení')),
     el('div', { className: 'form' },
       choice('Značení tónu H', 'notation', 'puvodni', [['puvodni', 'Jak je v písni'], ['h', 'České (H, B)'], ['b', 'Anglické (B, Bb)']]),
-      choice('Papír', 'theme', 'auto', [['auto', 'Podle zařízení'], ['den', 'Světlý'], ['noc', 'Tmavý']], theme))
+      choice('Papír', 'theme', 'auto', [['auto', 'Podle zařízení'], ['den', 'Světlý'], ['noc', 'Tmavý']], theme)),
+    el('h2', {}, 'Synchronizace tónin a cap'),
+    state,
+    el('form', { className: 'form', onsubmit: connect },
+      el('label', {}, 'Klíč z GitHubu', token),
+      el('button', { type: 'submit', className: 'button' }, 'Uložit klíč')),
+    el('p', {}, el('a', { href: TOKEN_URL, target: '_blank', rel: 'noopener noreferrer' }, 'Vytvořit klíč'), ' (jen pro repo zpevnik, Contents: Read and write). Vloží se jednou na každém zařízení.'),
+    store.get('token') && btn('Odebrat klíč z tohoto zařízení', 'Odebrat klíč z tohoto zařízení', () => {
+      store.set('token', null);
+      route();
+    }, { className: 'quiet' })
   );
   document.title = 'Nastavení';
   scrollTo(0, 0);
-  leave = () => {};
+  leave = () => removeEventListener('zpevnik-sync', show);
 }
 
 function theme() {
@@ -304,6 +337,7 @@ try {
   await load();
   addEventListener('hashchange', route);
   route();
+  sync();
 } catch (e) {
   console.error(e);
   app.replaceChildren(el('p', { className: 'info' }, 'Zpěvník se nepodařilo načíst. Zkontroluj připojení a otevři ho znovu.'));

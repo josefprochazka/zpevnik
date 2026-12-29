@@ -51,6 +51,7 @@ button:disabled { opacity: .5; cursor: default; }
 
 footer { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--rule); }
 footer p { width: 100%; margin: 0; color: var(--faint); }
+.button { min-height: 2.75rem; padding: .5rem 1.1rem; background: var(--ink); color: var(--paper); font-weight: 700; align-self: end; justify-self: start; }
 .quiet { min-height: 2.75rem; text-decoration: underline; }
 .info { color: var(--faint); }
 
