@@ -98,12 +98,25 @@ function home() {
     search,
     tabs,
     list,
-    el('footer', {}, el('a', { href: '#/nova', className: 'button' }, 'Přidat píseň'), el('a', { href: '#/nastaveni' }, 'Nastavení'), el('p', {}, `Vydáno vlastním nákladem. ${count(songs.length)}. Cena Kčs 0,—`))
+    el('footer', {}, el('a', { href: '#/nova', className: 'button' }, 'Přidat píseň'), el('a', { href: '#/nastaveni' }, 'Nastavení'), installer, el('p', {}, `Vydáno vlastním nákladem. ${count(songs.length)}. Cena Kčs 0,—`))
   );
   document.title = 'Zpěvník';
   scrollTo(0, homeScroll);
   leave = () => {};
 }
+
+// Tlačítko se ukáže, jen když prohlížeč instalaci nabízí (Chrome, Edge) a appka ještě není nainstalovaná.
+let installEvent;
+const installer = btn('Nainstalovat jako appku', 'Nainstalovat jako appku', async () => {
+  installer.hidden = true;
+  await installEvent?.prompt();
+}, { className: 'quiet', hidden: true });
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installEvent = e;
+  installer.hidden = false;
+});
+addEventListener('appinstalled', () => (installer.hidden = true));
 
 const count = (n) => `${n} ${n === 1 ? 'píseň' : n > 1 && n < 5 ? 'písně' : 'písní'}`;
 
