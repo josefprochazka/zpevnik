@@ -1,8 +1,7 @@
-import { clean, el, hasChords, render, IMAGE } from './sazba.js';
-import { REPO, store, encodePath, exists, putFile, deleteFile, mergePending, addPending } from './ulozeni.js';
+import { el, hasChords, render } from './sazba.js';
+import { store, encodePath } from './ulozeni.js';
 
 const app = document.getElementById('app');
-const TOKEN_URL = `https://github.com/settings/personal-access-tokens/new?name=${encodeURIComponent('Zpěvník')}&description=${encodeURIComponent('Přidávání písní z appky')}&expires_in=365&contents=write`;
 let songs = [];
 let homeScroll = 0;
 let leave = () => {};
@@ -27,25 +26,10 @@ function describe(song) {
 async function load() {
   const res = await fetch('songs.json');
   if (!res.ok) throw new Error('songs.json');
-  refresh(await res.json());
+  songs = (await res.json()).songs.map(describe).sort((a, b) => collator.compare(a.title, b.title));
 }
-let live;
-function refresh(data = live) {
-  live = data;
-  songs = mergePending(data).map(describe).sort((a, b) => collator.compare(a.title, b.title));
-}
-
 const link = (view, path) => `#/${view}${path ? '/' + encodePath(path) : ''}`;
 const btn = (label, title, onclick, props = {}) => el('button', { type: 'button', title, 'aria-label': title, onclick, ...props }, label);
-
-let toastTimer;
-function toast(text) {
-  const t = document.getElementById('toast');
-  t.textContent = text;
-  t.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.hidden = true), 5000);
-}
 
 /* ---------- Obsah ---------- */
 function home() {
@@ -98,7 +82,7 @@ function home() {
     search,
     tabs,
     list,
-    el('footer', {}, el('a', { href: '#/nova', className: 'button' }, 'Přidat píseň'), el('a', { href: '#/nastaveni' }, 'Nastavení'), installer, el('p', {}, `Vydáno vlastním nákladem. ${count(songs.length)}. Cena Kčs 0,—`))
+    el('footer', {}, el('a', { href: '#/nastaveni' }, 'Nastavení'), installer, el('p', {}, `Vydáno vlastním nákladem. ${count(songs.length)}. Cena Kčs 0,—`))
   );
   document.title = 'Zpěvník';
   scrollTo(0, homeScroll);
@@ -122,7 +106,7 @@ const count = (n) => `${n} ${n === 1 ? 'píseň' : n > 1 && n < 5 ? 'písně' : 
 
 /* ---------- Píseň ---------- */
 function imageUrl(song) {
-  return (name) => song.images?.[name] ?? 'pisne/' + encodePath(`${song.dir}/${name}`);
+  return (name) => 'pisne/' + encodePath(`${song.dir}/${name}`);
 }
 
 function columns(box) {
@@ -201,8 +185,7 @@ function songView(path) {
       el('span', { className: 'group' }, btn('A−', 'Menší písmo', () => zoom(-1)), btn('A+', 'Větší písmo', () => zoom(1))),
       el('span', { className: 'group' }, play), speedBox),
     el('header', { className: 'title' }, el('h1', {}, song.title), song.artist && el('p', {}, song.artist)),
-    body,
-    el('footer', {}, el('a', { href: link('uprav', path) }, 'Upravit píseň'))
+    body
   );
   draw();
   document.title = song.title;
@@ -242,179 +225,6 @@ function missing() {
   app.replaceChildren(el('p', { className: 'info' }, 'Tahle píseň ve zpěvníku není. '), el('a', { href: '#/' }, 'Zpět na obsah'));
 }
 
-/* ---------- Přidání a úprava ---------- */
-const safeName = (s) => s.normalize('NFC').replace(/"/g, '').replace(/[\\/:*?<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\.+$/, '');
-
-function editor(path) {
-  const song = path && songs.find((s) => s.path === path);
-  if (path && !song) return missing();
-  const images = { ...song?.images };
-  const fresh = {}; // obrázky přidané teď
-  const NEW = '\u0000';
-
-  const dirs = [...new Set(['Akordy/Moje písně', 'Akordy/Vánoční', 'Taby', ...songs.map((s) => s.dir)])];
-  const dir = el('select', { onchange: () => {
-    if (dir.value !== NEW) return;
-    const name = prompt('Název nové složky, například „Akordy/Trampské“:', 'Akordy/');
-    const clean = name?.split('/').map(safeName).filter(Boolean).join('/');
-    if (clean) dir.prepend(el('option', { value: clean }, clean.replaceAll('/', ' › ')));
-    dir.value = clean || dirs[0];
-  } }, ...dirs.map((d) => el('option', { value: d }, d.replaceAll('/', ' › '))), el('option', { value: NEW }, 'Nová složka…'));
-  dir.value = song?.dir ?? (store.get('section') === 'Taby' ? 'Taby' : dirs[0]);
-
-  const title = el('input', { value: song?.title ?? '', autocomplete: 'off' });
-  const artist = el('input', { value: song?.artist ?? '', autocomplete: 'off' });
-  const text = el('textarea', { value: song?.text ?? '', rows: 16, spellcheck: false, wrap: 'off' });
-  const file = el('input', { type: 'file', accept: '.txt,image/*', multiple: true, onchange: () => { take([...file.files]); file.value = ''; } });
-  const preview = el('article', { className: 'song preview' });
-  const save = btn('Uložit do zpěvníku', 'Uložit do zpěvníku', submit, { className: 'button' });
-
-  const draw = () =>
-    preview.replaceChildren(...render(clean(text.value), { cols: columns(preview), image: (n) => images[n] ?? imageUrl({ dir: song?.dir ?? '' })(n) }));
-
-  async function take(files) {
-    for (const f of files) {
-      if (f.type.startsWith('image/')) {
-        const url = await new Promise((ok, fail) => {
-          const r = new FileReader();
-          r.onload = () => ok(r.result);
-          r.onerror = () => fail(r.error);
-          r.readAsDataURL(f);
-        });
-        const ext = { 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/png': 'png' }[f.type];
-        if (!ext) {
-          toast('Tenhle formát obrázku nejde. Použij PNG nebo JPG.');
-          continue;
-        }
-        const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 17);
-        const name = `obrazek-${stamp}-${Object.keys(fresh).length + 1}.${ext}`;
-        images[name] = fresh[name] = url;
-        text.setRangeText(`${text.value && !text.value.slice(0, text.selectionStart).endsWith('\n') && text.selectionStart ? '\n' : ''}![](${name})\n`, text.selectionStart, text.selectionEnd, 'end');
-      } else {
-        const buf = await f.arrayBuffer();
-        let t;
-        try {
-          t = new TextDecoder('utf-8', { fatal: true }).decode(buf);
-        } catch {
-          t = new TextDecoder('windows-1250').decode(buf);
-        }
-        text.value = clean(t);
-        const d = describe({ path: 'x/' + f.name.replace(/\.txt$/i, '') });
-        title.value ||= d.title;
-        artist.value ||= d.artist;
-      }
-    }
-    draw();
-  }
-  text.oninput = draw;
-  text.onpaste = (e) => {
-    const pics = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'));
-    if (pics.length && !e.clipboardData.getData('text/plain')) {
-      e.preventDefault();
-      take(pics);
-    }
-  };
-  text.ondragover = (e) => e.preventDefault();
-  text.ondrop = (e) => {
-    if (!e.dataTransfer.files.length) return;
-    e.preventDefault();
-    take([...e.dataTransfer.files]);
-  };
-
-  async function submit() {
-    const t = safeName(title.value);
-    const a = safeName(artist.value);
-    if (!t || !text.value.trim()) return toast(t ? 'Chybí text písně.' : 'Chybí název písně.');
-    if (!store.get('token')) {
-      toast('Nejdřív je potřeba jednou vložit klíč v Nastavení. Rozepsaný text zůstane uložený.');
-      sessionStorage.setItem('draft', JSON.stringify({ path, title: title.value, artist: artist.value, dir: dir.value, text: text.value, fresh }));
-      location.hash = '#/nastaveni';
-      return;
-    }
-    const target = `${dir.value}/${a ? a + ' - ' : ''}${t}`;
-    const content = clean(text.value);
-    const names = content.split('\n').map((l) => IMAGE.exec(l)?.[1]).filter(Boolean);
-    save.disabled = true;
-    save.textContent = 'Ukládám…';
-    try {
-      if (target !== path && (songs.some((s) => s.path === target) || (await exists(target + '.txt')))) throw new Error('Píseň s tímhle názvem už v té složce je.');
-      const moved = song && dir.value !== song.dir;
-      for (const n of names) {
-        let data = fresh[n];
-        if (!data && moved) {
-          const blob = await (await fetch(imageUrl(song)(n))).blob();
-          data = await new Promise((ok, fail) => {
-            const r = new FileReader();
-            r.onload = () => ok(r.result);
-            r.onerror = () => fail(r.error);
-            r.readAsDataURL(blob);
-          });
-        }
-        if (data) {
-          images[n] = data;
-          await putFile(`${dir.value}/${n}`, data.split(',')[1], `Obrázek: ${t}`, true);
-        }
-      }
-      await putFile(target + '.txt', content, `${song ? 'Úprava' : 'Nová píseň'}: ${t}`);
-      addPending(target, { text: content, images: Object.fromEntries(names.filter((n) => images[n]).map((n) => [n, images[n]])) });
-      if (song && target !== path) {
-        await deleteFile(path + '.txt', `Přejmenování: ${t}`);
-        addPending(path, { deleted: true });
-      }
-      refresh();
-      toast('Uloženo. Na ostatních zařízeních bude asi za minutu.');
-      location.replace(link('p', target));
-    } catch (e) {
-      toast(e.message);
-      save.disabled = false;
-      save.textContent = 'Uložit do zpěvníku';
-    }
-  }
-
-  const remove = song && btn('Smazat píseň', 'Smazat píseň', async () => {
-    if (!store.get('token')) return toast('Nejdřív vlož klíč v Nastavení.');
-    if (!confirm(`Opravdu smazat „${song.title}“?`)) return;
-    remove.disabled = true;
-    try {
-      await deleteFile(path + '.txt', `Smazáno: ${song.title}`);
-      addPending(path, { deleted: true });
-      refresh();
-      toast('Smazáno.');
-      location.replace('#/');
-    } catch (e) {
-      toast(e.message);
-      remove.disabled = false;
-    }
-  }, { className: 'quiet' });
-
-  const draft = JSON.parse(sessionStorage.getItem('draft') ?? 'null');
-  if (draft && draft.path === path) {
-    sessionStorage.removeItem('draft');
-    title.value = draft.title;
-    artist.value = draft.artist;
-    if (![...dir.options].some((o) => o.value === draft.dir)) dir.prepend(el('option', { value: draft.dir }, draft.dir.replaceAll('/', ' › ')));
-    dir.value = draft.dir;
-    text.value = draft.text;
-    Object.assign(fresh, draft.fresh);
-    Object.assign(images, draft.fresh);
-  }
-
-  app.replaceChildren(
-    el('div', { className: 'bar' }, el('a', { href: song ? link('p', path) : '#/' }, '← Zpět')),
-    el('header', { className: 'title' }, el('h1', {}, song ? 'Upravit píseň' : 'Přidat píseň')),
-    el('div', { className: 'form' },
-      el('label', {}, 'Název', title), el('label', {}, 'Interpret (nemusí být)', artist), el('label', {}, 'Složka', dir),
-      el('label', { className: 'full' }, 'Text s akordy nebo tabulatura (vlož z webu, jde i obrázek)', text),
-      el('label', { className: 'full' }, 'Nebo vyber soubor TXT či obrázek', file)),
-    el('div', { className: 'actions' }, save, remove),
-    el('h2', {}, 'Náhled'), preview
-  );
-  draw();
-  document.title = song ? 'Upravit píseň' : 'Přidat píseň';
-  scrollTo(0, 0);
-  leave = () => {};
-}
-
 /* ---------- Nastavení ---------- */
 function settings() {
   const choice = (label, key, def, options, after = () => {}) => {
@@ -422,33 +232,12 @@ function settings() {
     s.value = store.get(key, def);
     return el('label', {}, label, s);
   };
-  const token = el('input', { type: 'password', autocomplete: 'off', placeholder: store.get('token') ? 'Klíč je uložený' : 'github_pat_…' });
-  const draft = sessionStorage.getItem('draft');
   app.replaceChildren(
     el('div', { className: 'bar' }, el('a', { href: '#/' }, '← Obsah')),
     el('header', { className: 'title' }, el('h1', {}, 'Nastavení')),
     el('div', { className: 'form' },
       choice('Značení tónu H', 'notation', 'puvodni', [['puvodni', 'Jak je v písni'], ['h', 'České (H, B)'], ['b', 'Anglické (B, Bb)']]),
-      choice('Papír', 'theme', 'auto', [['auto', 'Podle zařízení'], ['den', 'Světlý'], ['noc', 'Tmavý']], theme)),
-    el('h2', {}, 'Klíč pro přidávání písní'),
-    el('p', {}, 'Na čtení klíč potřeba není. Na přidávání ho na každém zařízení vložíš jednou, zůstane jen v něm.'),
-    el('ol', {},
-      el('li', {}, el('a', { href: TOKEN_URL, target: '_blank', rel: 'noopener noreferrer' }, 'Otevři vytvoření klíče na GitHubu'), '.'),
-      el('li', {}, `U „Repository access“ zvol „Only select repositories“ a vyber ${REPO}.`),
-      el('li', {}, 'U „Permissions“ má být Contents: Read and write.'),
-      el('li', {}, 'Dej „Generate token“, klíč zkopíruj a vlož sem.')),
-    el('div', { className: 'form' }, el('label', { className: 'full' }, 'Klíč', token)),
-    el('div', { className: 'actions' },
-      btn('Uložit klíč', 'Uložit klíč', () => {
-        if (!token.value.trim()) return toast('Vlož klíč do políčka.');
-        store.set('token', token.value.trim());
-        toast('Klíč je uložený.');
-        if (draft) {
-          const p = JSON.parse(draft).path;
-          location.hash = p ? link('uprav', p) : '#/nova';
-        } else settings();
-      }, { className: 'button' }),
-      store.get('token') && btn('Odebrat klíč', 'Odebrat klíč', () => { store.set('token', null); settings(); }, { className: 'quiet' }))
+      choice('Papír', 'theme', 'auto', [['auto', 'Podle zařízení'], ['den', 'Světlý'], ['noc', 'Tmavý']], theme))
   );
   document.title = 'Nastavení';
   scrollTo(0, 0);
@@ -476,8 +265,6 @@ function route() {
     return missing();
   }
   if (view === 'p') songView(path);
-  else if (view === 'nova') editor();
-  else if (view === 'uprav') editor(path);
   else if (view === 'nastaveni') settings();
   else home();
 }

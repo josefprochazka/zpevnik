@@ -1,6 +1,7 @@
 // Složí appku do dist/: zkopíruje web/, ze složky pisne/ udělá songs.json a přidá obrázky.
 import fs from 'node:fs';
 import path from 'node:path';
+import { clean } from './web/js/sazba.js';
 
 const OUT = 'dist';
 const IMG = /\.(png|jpe?g|webp|gif)$/i;
@@ -19,7 +20,7 @@ const songs = files
   .filter((f) => /\.txt$/i.test(f))
   .map((f) => ({
     path: rel(f).replace(/\.txt$/i, ''),
-    text: fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').normalize('NFC'),
+    text: clean(fs.readFileSync(f, 'utf8')).normalize('NFC'),
   }));
 
 const used = new Set();
