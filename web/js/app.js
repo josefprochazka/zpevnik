@@ -260,8 +260,29 @@ function missing() {
 }
 
 /* ---------- Nastavení ---------- */
+function eyeIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  for (const [cls, d] of [['', 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z'], ['', 'M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6z'], ['slash', 'M4 20L20 4']]) {
+    const p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', d);
+    p.setAttribute('class', cls);
+    svg.append(p);
+  }
+  return svg;
+}
+
 function settings() {
-  const token = el('input', { type: 'password', name: 'klic', autocomplete: 'current-password', placeholder: store.get('token') ? 'Klíč je uložený' : 'github_pat_…' });
+  const token = el('input', { type: 'password', id: 'klic', name: 'klic', autocomplete: 'current-password', placeholder: store.get('token') ? 'Klíč je uložený' : 'github_pat_…' });
+  const eye = btn(eyeIcon(), 'Zobrazit klíč', () => {
+    const visible = token.type === 'password';
+    if (visible && !token.value) token.value = store.get('token') ?? ''; // ukáže i už uložený klíč
+    token.type = visible ? 'text' : 'password';
+    eye.title = visible ? 'Skrýt klíč' : 'Zobrazit klíč';
+    eye.setAttribute('aria-label', eye.title);
+    eye.classList.toggle('on', visible);
+  });
   const state = el('p', { role: 'status' });
   const show = () => (state.textContent = store.get('token') ? status.text || 'Synchronizuji…' : 'Vypnutá. Tóniny a capa jsou uložené jen v tomto zařízení.');
   const connect = async (e) => {
@@ -290,7 +311,7 @@ function settings() {
     el('h2', {}, 'Synchronizace tónin a cap'),
     state,
     el('form', { className: 'form', onsubmit: connect },
-      el('label', {}, 'Klíč z GitHubu', token),
+      el('div', {}, el('label', { htmlFor: 'klic' }, 'Klíč z GitHubu'), el('div', { className: 'eye' }, token, eye)),
       el('button', { type: 'submit', className: 'button' }, 'Uložit klíč')),
     el('p', {}, el('a', { href: TOKEN_URL, target: '_blank', rel: 'noopener noreferrer' }, 'Vytvořit klíč'), ' (jen pro repo zpevnik, Contents: Read and write). Vloží se jednou na každém zařízení.'),
     store.get('token') && btn('Odebrat klíč z tohoto zařízení', 'Odebrat klíč z tohoto zařízení', () => {
