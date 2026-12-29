@@ -57,6 +57,7 @@ footer p { width: 100%; margin: 0; color: var(--faint); }
 .eye svg { width: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2; }
 .eye .slash { display: none; }
 .eye .on .slash { display: inline; }
+.qr canvas { display: block; width: min(100%, 20rem); height: auto; image-rendering: pixelated; }
 .button { min-height: 2.75rem; padding: .5rem 1.1rem; background: var(--ink); color: var(--paper); font-weight: 700; align-self: end; justify-self: start; }
 .quiet { min-height: 2.75rem; text-decoration: underline; }
 .info { color: var(--faint); }

@@ -273,6 +273,51 @@ function eyeIcon() {
   return svg;
 }
 
+/** Tlačítko a QR kód s klíčem pro další zařízení. Po minutě nebo při odchodu zmizí. */
+function qrBox() {
+  const box = el('div', { className: 'qr' });
+  let timer;
+  const hide = () => {
+    clearTimeout(timer);
+    box.replaceChildren(btn('Zobrazit QR pro mobil', 'Zobrazit QR pro mobil', show, { className: 'button' }));
+  };
+  const show = async () => {
+    const { qrcode } = await import('./qrcode.js');
+    const qr = qrcode(0, 'L');
+    qr.addData(`${location.href.split('#')[0]}#/klic/${encodeURIComponent(store.get('token'))}`);
+    qr.make();
+    const n = qr.getModuleCount();
+    const dot = 6;
+    const canvas = el('canvas', { width: (n + 8) * dot, height: (n + 8) * dot, role: 'img', 'aria-label': 'QR kód s klíčem' });
+    const g = canvas.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.fillStyle = '#000';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) g.fillRect((x + 4) * dot, (y + 4) * dot, dot, dot);
+    box.replaceChildren(
+      el('p', {}, 'Namiř na kód foťák v mobilu a otevři odkaz. Je v něm celý klíč, tak ho nikomu neukazuj ani nefoť. Za minutu zmizí.'),
+      canvas,
+      btn('Skrýt QR', 'Skrýt QR', hide, { className: 'quiet' })
+    );
+    clearTimeout(timer);
+    timer = setTimeout(hide, 60e3);
+  };
+  hide();
+  return { box, hide };
+}
+
+/** Otevření odkazu z QR kódu: klíč hned zmizí z adresy a uloží se. */
+async function keyFromLink(token) {
+  history.replaceState(null, '', '#/nastaveni');
+  const old = store.get('token');
+  const valid = /^[\w-]{4,255}$/.test(token ?? '');
+  if (valid && (!old || old === token || confirm('V tomhle zařízení už je jiný klíč. Nahradit ho tím z QR kódu?'))) store.set('token', token);
+  else return settings();
+  settings();
+  await sync();
+  await sync(true);
+}
+
 function settings() {
   const token = el('input', { type: 'password', id: 'klic', name: 'klic', autocomplete: 'current-password', placeholder: store.get('token') ? 'Klíč je uložený' : 'github_pat_…' });
   const eye = btn(eyeIcon(), 'Zobrazit klíč', () => {
@@ -283,6 +328,7 @@ function settings() {
     eye.setAttribute('aria-label', eye.title);
     eye.classList.toggle('on', visible);
   });
+  const qr = store.get('token') && qrBox();
   const state = el('p', { role: 'status' });
   const show = () => (state.textContent = store.get('token') ? status.text || 'Synchronizuji…' : 'Vypnutá. Tóniny a capa jsou uložené jen v tomto zařízení.');
   const connect = async (e) => {
@@ -314,6 +360,7 @@ function settings() {
       el('div', {}, el('label', { htmlFor: 'klic' }, 'Klíč z GitHubu'), el('div', { className: 'eye' }, token, eye)),
       el('button', { type: 'submit', className: 'button' }, 'Uložit klíč')),
     el('p', {}, el('a', { href: TOKEN_URL, target: '_blank', rel: 'noopener noreferrer' }, 'Vytvořit klíč'), ' (jen pro repo zpevnik, Contents: Read and write). Vloží se jednou na každém zařízení.'),
+    qr?.box,
     store.get('token') && btn('Odebrat klíč z tohoto zařízení', 'Odebrat klíč z tohoto zařízení', () => {
       store.set('token', null);
       route();
@@ -321,7 +368,10 @@ function settings() {
   );
   document.title = 'Nastavení';
   scrollTo(0, 0);
-  leave = () => removeEventListener('zpevnik-sync', show);
+  leave = () => {
+    qr?.hide?.();
+    removeEventListener('zpevnik-sync', show);
+  };
 }
 
 function theme() {
@@ -346,6 +396,7 @@ function route() {
   }
   if (view === 'p') songView(path);
   else if (view === 'nastaveni') settings();
+  else if (view === 'klic') keyFromLink(path);
   else home();
 }
 let lastY = 0;

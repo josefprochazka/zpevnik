@@ -2,7 +2,7 @@
 const CACHE = 'zpevnik-__BUILT__';
 const SHELL = [
   './', 'app.css', 'songs.json', 'manifest.webmanifest',
-  'js/app.js', 'js/akordy.js', 'js/sazba.js', 'js/ulozeni.js', 'js/sync.js',
+  'js/app.js', 'js/akordy.js', 'js/sazba.js', 'js/ulozeni.js', 'js/sync.js', 'js/qrcode.js',
   'icons/icon.svg', 'icons/icon-192.png',
   ...['courier-prime-latin-400', 'courier-prime-latin-700', 'courier-prime-latin-ext-400', 'courier-prime-latin-ext-700', 'alfa-slab-one-latin-400', 'alfa-slab-one-latin-ext-400'].map((f) => `fonts/${f}-normal.woff2`),
 ];
