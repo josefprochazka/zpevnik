@@ -19,8 +19,8 @@ Obyčejný text, jak se kopíruje z webu: akordy na řádku nad textem, `[Verse]
 
 ## Technicky
 - Čisté HTML, CSS a JavaScript bez knihoven. `node build.mjs` složí `web/` a `pisne/` do `dist/`.
-- Hosting: Vercel, nasazení po každém pushi do `main` (nastavení ve `vercel.json`).
+- Hosting: GitHub Pages, nasazení po každém pushi do `main` (`.github/workflows/pages.yml`). V repu musí být Settings → Pages → Source: *GitHub Actions*.
 - Lokálně: `node build.mjs` a pak `npx serve dist`.
 - Klíč ke GitHubu je jen v prohlížeči daného zařízení, nikdy v repu.
-- Repo je soukromé, ale adresa webu je veřejná pro každého, kdo ji zná. Vyhledávače mají zákaz indexace.
+- Repo i web jsou veřejné. Stránka webu má pro vyhledávače značku `noindex`.
 - Písma Courier Prime a Alfa Slab One (licence SIL OFL).
